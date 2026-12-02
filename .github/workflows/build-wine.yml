@@ -1,0 +1,161 @@
+name: Build Wine (macOS ARM)
+
+on:
+  workflow_dispatch:
+    inputs:
+      wine_port:
+        description: 'Wine port to build from macports-wine'
+        required: true
+        default: 'wine-devel'
+        type: choice
+        options:
+          - wine-devel
+          - wine-stable
+          - wine-staging
+      macports_wine_repo:
+        description: 'macports-wine repository (owner/repo)'
+        required: true
+        default: 'Jason2866/macports-wine'
+        type: string
+      macports_wine_ref:
+        description: 'Branch or tag of macports-wine to use'
+        required: true
+        default: 'main'
+        type: string
+      create_release:
+        description: 'Create a GitHub Release with the built archive'
+        required: true
+        default: false
+        type: boolean
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/build-wine.yml'
+  schedule:
+    # Weekly build on Sunday at 03:00 UTC
+    - cron: '0 3 * * 0'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ inputs.wine_port || 'wine-devel' }} on macOS ARM
+    runs-on: macos-15
+    timeout-minutes: 180
+
+    env:
+      WINE_PORT: ${{ inputs.wine_port || 'wine-devel' }}
+      MACPORTS_WINE_REPO: ${{ inputs.macports_wine_repo || 'Jason2866/macports-wine' }}
+      MACPORTS_WINE_REF: ${{ inputs.macports_wine_ref || 'main' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show runner info
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+
+      - name: Ensure Rosetta 2 is installed
+        run: |
+          if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+
+      - name: Install MacPorts
+        run: |
+          MACPORTS_TAG=$(gh release view --repo macports/macports-base --json tagName --jq '.tagName')
+          MACPORTS_VER="${MACPORTS_TAG#v}"
+          PKG_NAME="MacPorts-${MACPORTS_VER}-15-Sequoia.pkg"
+          echo "Installing ${PKG_NAME} (${MACPORTS_TAG})..."
+          curl -fsSL -o "${PKG_NAME}" \
+            "https://github.com/macports/macports-base/releases/download/${MACPORTS_TAG}/${PKG_NAME}"
+          sudo installer -pkg "${PKG_NAME}" -target /
+          rm -f "${PKG_NAME}"
+          echo "/opt/local/bin" >> "$GITHUB_PATH"
+          echo "/opt/local/sbin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Configure MacPorts for Apple Silicon (x86_64)
+        run: |
+          # Per macports-wine README for Apple Silicon (macOS 11 to macOS 26)
+          echo "build_arch x86_64" | sudo tee -a /opt/local/etc/macports/macports.conf >/dev/null
+          port version
+
+      - name: Clone macports-wine overlay and configure local Portfile repository
+        run: |
+          sudo git clone --depth 1 --branch "${MACPORTS_WINE_REF}" \
+            "https://github.com/${MACPORTS_WINE_REPO}.git" /opt/macports-wine
+          # Prepend local repository before the default rsync source (MacPorts Guide 4.6)
+          sudo python3 -c '
+          p = "/opt/local/etc/macports/sources.conf"
+          with open(p, "r") as f:
+              content = f.read()
+          local_line = "file:///opt/macports-wine\n"
+          if local_line not in content:
+              lines = content.splitlines(keepends=True)
+              out = []
+              inserted = False
+              for line in lines:
+                  if not inserted and not line.lstrip().startswith("#") and line.strip():
+                      out.append(local_line)
+                      inserted = True
+                  out.append(line)
+              if not inserted:
+                  out.append(local_line)
+              with open(p, "w") as f:
+                  f.writelines(out)
+          '
+          grep -v '^#' /opt/local/etc/macports/sources.conf | grep -v '^$'
+
+      - name: Sync MacPorts and build ${{ env.WINE_PORT }}
+        run: |
+          sudo port -v sync
+          sudo port -N install "${WINE_PORT}"
+
+      - name: Verify Wine installation
+        id: verify
+        run: |
+          WINE_VERSION=$(/opt/local/bin/wine --version)
+          echo "Built: ${WINE_VERSION}"
+          SAFE_VERSION=$(echo "${WINE_VERSION}" | tr ' /' '--' | tr -cd 'A-Za-z0-9._-')
+          echo "wine_version=${WINE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "safe_version=${SAFE_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Package built Wine
+        id: package
+        run: |
+          ARCHIVE_NAME="${WINE_PORT}-${{ steps.verify.outputs.safe_version }}-macos-arm64-x86_64.tar.gz"
+          echo "archive_name=${ARCHIVE_NAME}" >> "$GITHUB_OUTPUT"
+          sudo tar -czf "${GITHUB_WORKSPACE}/${ARCHIVE_NAME}" \
+            --exclude='var/macports/distfiles/*' \
+            --exclude='var/macports/build/*' \
+            --exclude='var/macports/logs/*' \
+            --exclude='var/macports/sources/*' \
+            -C /opt local
+          ls -lh "${GITHUB_WORKSPACE}/${ARCHIVE_NAME}"
+
+      - name: Upload Wine artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.WINE_PORT }}-macos
+          path: ${{ steps.package.outputs.archive_name }}
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: ${{ inputs.create_release == true || github.event_name == 'schedule' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "${{ env.WINE_PORT }}-${{ steps.verify.outputs.safe_version }}-${{ github.run_number }}"
+          name: "${{ env.WINE_PORT }} (${{ steps.verify.outputs.wine_version }})"
+          body: |
+            Automated build of `${{ env.WINE_PORT }}` using MacPorts and `${{ env.MACPORTS_WINE_REPO }}` (`${{ env.MACPORTS_WINE_REF }}`) on `macos-15` (Apple Silicon).
+
+            - **Wine version:** `${{ steps.verify.outputs.wine_version }}`
+            - **Archive:** `${{ steps.package.outputs.archive_name }}` (extracts to `local/`, intended for `/opt/local`)
+          files: ${{ steps.package.outputs.archive_name }}
