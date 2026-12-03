@@ -142,7 +142,15 @@ else
 # Minimal launcher: open a Terminal with this bundle's wine in PATH.
 HERE=$(cd "$(dirname "$0")/../Resources/wine/bin" && pwd)
 if [ $# -eq 0 ]; then
-    osascript -e "tell application \"Terminal\" to do script \"export PATH='$HERE':\$PATH; clear; echo \"Wine \$(wine --version) ready\"; cd ~\""
+    osascript - "$HERE" <<'APPLESCRIPT'
+on run argv
+    set wineBin to item 1 of argv
+    tell application "Terminal"
+        activate
+        do script "export PATH=" & quoted form of wineBin & ":$PATH; clear; echo \"Wine $(wine --version) ready\"; cd ~"
+    end tell
+end run
+APPLESCRIPT
 else
     exec "$HERE/wine" "$@"
 fi
