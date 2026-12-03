@@ -21,4 +21,4 @@ Following [macports-wine](https://github.com/Jason2866/macports-wine):
 2. Configures `build_arch x86_64` in `/opt/local/etc/macports/macports.conf` for Apple Silicon compatibility.
 3. Clones `macports-wine` into `/opt/macports-wine` and registers `file:///opt/macports-wine` in `/opt/local/etc/macports/sources.conf`.
 4. Runs `sudo port -v sync` and `sudo port -N install <wine_port>`.
-5. Runs [packaging/make-release-bundle.sh](packaging/make-release-bundle.sh) to assemble a self-contained `Wine <Flavour>.app` bundle (with `@loader_path`-relocated dylibs, MoltenVK, runtime GStreamer.framework, and stripped PE modules) into `<flavour>-<version>-osx64.tar.xz`.
+5. Runs [packaging/make-release-bundle.sh](packaging/make-release-bundle.sh) to assemble a self-contained `Wine<Flavour>.app` bundle (with `@loader_path`-relocated dylibs, MoltenVK, runtime GStreamer.framework, and stripped PE modules) into `<flavour>-<version>-osx64.tar.xz`.

@@ -8,7 +8,7 @@ The ports in `macports-wine` install into a normal `/opt/local` prefix. The
 release assets, however, are self-contained `.app` bundles that must run on
 machines without MacPorts. This script bridges the two:
 
-1. copies the wine binaries and runtime tree into `Wine <Flavour>.app`;
+1. copies the wine binaries and runtime tree into `Wine<Flavour>.app`;
 2. resolves the transitive closure of the dylibs wine `dlopen`s at runtime
    (gnutls, freetype, SDL2, Vulkan/MoltenVK, pcap, inotify, …) — these do not
    appear in `otool -L` output, so they are listed explicitly;
@@ -52,12 +52,12 @@ The script refuses to emit a tarball that still references the build prefix.
 To check a bundle by hand:
 
 ```sh
-otool -l "Wine Devel.app/Contents/Resources/wine/bin/wine"
+otool -l "WineDevel.app/Contents/Resources/wine/bin/wine"
 # every dependency should be /usr/lib, /System, @loader_path or @rpath
 
 # then run it with the build prefix out of the environment
 env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
-    WINEPREFIX=/tmp/wp "Wine Devel.app/Contents/Resources/wine/bin/wine" cmd /c ver
+    WINEPREFIX=/tmp/wp "WineDevel.app/Contents/Resources/wine/bin/wine" cmd /c ver
 ```
 
 ## Notes

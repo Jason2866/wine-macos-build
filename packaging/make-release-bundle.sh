@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# make-release-bundle.sh -- assemble a relocatable "Wine <Flavour>.app" bundle
+# make-release-bundle.sh -- assemble a relocatable "Wine<Flavour>.app" bundle
 # from an installed MacPorts wine port, and produce the .tar.xz release asset
 # consumed by Homebrew casks (e.g. Gcenx/homebrew-wine).
 #
@@ -45,9 +45,9 @@ done
 
 # Map the port name to the bundle display name and the cask asset name.
 case "$FLAVOUR" in
-    wine-devel)   DISPLAY="Wine Devel";   ASSET="wine-devel" ;;
-    wine-stable)  DISPLAY="Wine Stable";  ASSET="wine-stable" ;;
-    wine-staging) DISPLAY="Wine Staging"; ASSET="wine-staging" ;;
+    wine-devel)   DISPLAY="WineDevel";   ASSET="wine-devel" ;;
+    wine-stable)  DISPLAY="WineStable";  ASSET="wine-stable" ;;
+    wine-staging) DISPLAY="WineStaging"; ASSET="wine-staging" ;;
     *) echo "unsupported flavour: $FLAVOUR" >&2; exit 2 ;;
 esac
 
@@ -122,8 +122,9 @@ printf 'APPLWINE' > "$APP/Contents/PkgInfo"
 # .app is still valid for Finder.
 LAUNCH_SRC=""
 ICON_SRC=""
-for cand in "/Applications/Wine Devel.app" "/Applications/Wine Stable.app" \
-            "/Applications/Wine Staging.app"; do
+for cand in "/Applications/WineDevel.app" "/Applications/WineStable.app" \
+            "/Applications/WineStaging.app" "/Applications/Wine Devel.app" \
+            "/Applications/Wine Stable.app" "/Applications/Wine Staging.app"; do
     if [ -x "$cand/Contents/MacOS/wine" ]; then
         LAUNCH_SRC="$cand/Contents/MacOS/wine"
         [ -f "$cand/Contents/Resources/winehq.icns" ] && ICON_SRC="$cand/Contents/Resources/winehq.icns"
